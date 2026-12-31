@@ -1,295 +1,229 @@
 # 📄 Smart Contract Summary & Q&A Assistant
 
-A session-aware RAG (Retrieval Augmented Generation) application for uploading PDF/DOCX contracts, generating structured summaries, and chatting with them using a grounded conversational interface. Now featuring a Unified Backend/Frontend architecture and Docker support.
+A session-aware RAG (Retrieval-Augmented Generation) application for uploading PDF/DOCX contracts, generating structured summaries, and asking questions with cited, document-grounded answers.
 
-**Tech Stack:** LangChain · FastAPI · LangServe · FAISS · Gradio · OpenAI-compatible APIs / Ollama
+**Tech stack:** LangChain · FastAPI · LangServe · FAISS · Gradio · Ollama · OpenAI-compatible APIs (e.g. Groq) · Docker · GitHub Actions
+
+> ⚠️ For educational purposes only. This is not legal advice.
 
 ---
 
 ## 🚀 Features
 
-- 📁 Upload PDF or DOCX contracts
-- 🧠 Semantic search with FAISS vector store
-- 💬 Conversational Q&A with memory (session-based)
-- 📜 Structured contract summarization
-- 📚 Source citation (page + chunk references)
-- 🔌 Backend support:
-  - Ollama first for chat and embeddings
-  - Optional OpenAI-compatible chat/embeddings fallbacks
-  - Optional local embeddings if both embedding services are unavailable
-- 🧪 LangServe playground for chain inspection
-
----
-
-## 🚀 Key Updates (Latest Version)
-
-- Unified Port Architecture: Both API (FastAPI) and UI (Gradio) now run on a single port (8000) for easier deployment.
-- Full Dockerization: Run the entire stack (except Ollama) with one command.
-- Enhanced Local Support: Optimized for `host.docker.internal` to connect seamlessly with local Ollama instances on Windows/Mac.
+- Upload PDF or DOCX contracts (scanned PDFs need OCR first)
+- Semantic search over a FAISS index (top 4 chunks)
+- Conversational Q&A with chat history
+- Structured summaries: executive summary, key clauses, risks, dates and financial terms
+- Source citations (file name, chunk, and page number for PDFs)
+- Ollama-first backend with fallbacks:
+  - **Chat:** Ollama → OpenAI-compatible API
+  - **Embeddings:** Ollama → OpenAI-compatible API → local `sentence-transformers` model
+- One server on port 8000 for both the UI and the API
 
 ---
 
 ## 📂 Project Structure
 
 ```
-smart_contract_assistant/
-├── server.py          # Unified FastAPI + Gradio App (RAG pipeline + UI)
-├── client_ui.py       # Gradio frontend (file upload + chat UI)
-├── Dockerfile         # Optimized Python environment
-├── compose.yaml       # Docker orchestration
-├── requirements.txt   # Backend & Frontend dependencies
-├── .env               # Environment variables (NOT committed)
-├── .env.example       # Template file for evaluators
+.
+├── server.py              # FastAPI app: RAG pipeline, API, mounted Gradio UI
+├── client_ui.py           # Gradio UI (calls the API over HTTP)
+├── Dockerfile             # Python 3.11 image, dependencies installed with uv
+├── docker-compose.yml     # Container orchestration
+├── requirements.txt
+├── .env.example           # Environment template
+├── .dockerignore
+├── .github/workflows/ci.yml
+├── README.Docker.md
 └── README.md
 ```
 
 ---
 
-## 🐳 Quick Start with Docker (The Easiest Way)
+## ⚙️ Setup
 
-1. Clone the repo
-2. Start the application:
+### 1. Clone and configure
+
 ```bash
-docker compose up --build
+git clone https://github.com/georgesamer/smart-contract-rag-assistant.git
+cd smart-contract-rag-assistant
+cp .env.example .env
 ```
-3. - 🎨 Web UI: http://localhost:8000
-   - ⚙️ API Docs: http://localhost:8000/docs
-   - 🧪 Playground: http://localhost:8000/chain/playground
 
----
+On Windows PowerShell, `cp` works as well.
 
-## ⚙️ Ollama Setup (Local LLM)
+In `.env`, replace the placeholder `AI_API_KEY` with your Groq key, or leave it empty to disable the cloud chat fallback. Never commit `.env`.
 
-Ollama is the primary chat and embeddings backend. Ensure it is running on
-your host machine:
+### 2. Prepare Ollama (primary backend)
 
-1. Install Ollama and pull the models:
 ```bash
 ollama pull llama3.1
 ollama pull nomic-embed-text
+ollama serve
 ```
-2. Windows Users: Set Environment Variables to allow Docker access:
 
-- `OLLAMA_HOST=0.0.0.0`
+For Docker to reach Ollama on the host, Ollama may need to listen on all interfaces by setting `OLLAMA_HOST=0.0.0.0:11434` and restarting it. This also exposes Ollama to your network, so keep your firewall enabled.
 
-- `OLLAMA_ORIGINS=*`
-(Restart Ollama after setting these)
+To keep models on another drive, set `OLLAMA_MODELS` (e.g. `D:\.ollama\models`) before starting Ollama.
 
 ---
 
-## 🧠 Architecture Flow
+## 🐳 Run with Docker
+
+Before the first run, edit the cache volume in `docker-compose.yml`. It currently points to a Windows path:
+
+```yaml
+volumes:
+  - D:/hf_cache/sentence_transformers:/tmp/.cache/sentence_transformers
+```
+
+Change the left side to a folder on your machine that the container can write to, or remove the `volumes` block. Without it the app still works, but a downloaded model is lost when the container is recreated.
+
+Then start the app:
 
 ```bash
-User (Browser) → Port 8000 (FastAPI)
-                  │
-                  ├── / (Gradio UI Route)
-                  ├── /ingest (RAG Pipeline)
-                  ├── /ask (Conversational Chain)
-                  └── Connection → host.docker.internal:11434 (Ollama Host)
+docker compose up --build
 ```
 
----
+| Service | URL |
+|---|---|
+| Web UI | http://localhost:8000 |
+| API docs | http://localhost:8000/docs |
+| LangServe playground | http://localhost:8000/chain/playground |
+| Health | http://localhost:8000/health |
 
-## 🔎 Why this Architecture?
+For the embeddings API fallback inside Docker, set `AI_EMBEDDINGS_BASE_URL_DOCKER=http://host.docker.internal:11434/v1` in `.env`. A `localhost` URL points to the container itself.
 
-- Zero-Config UI: No need to manage two terminal windows.
-- Scalability: The FastAPI backend remains accessible for external API calls while serving the UI.
-- Environment Isolation: Docker ensures that PDF parsing and FAISS indexing work consistently across all operating systems.
-
----
-
-## 🧰 Prerequisites
-
-- Python 3.10+
-- (Optional) API key for an OpenAI-compatible provider
-- (Optional) Ollama installed locally (`ollama serve`)
+The image runs as a non-root user, with `HOME` and model caches redirected to the writable `/tmp` directory. The container runs on CPU.
 
 ---
 
-## ⚙️ Environment Configuration
-
-Create a `.env` file in the root directory:
-
-```env
-# Optional chat API fallback credentials (Ollama is primary).
-AI_API_KEY=
-# Chat API endpoint/model (example: Groq).
-AI_BASE_URL=https://api.groq.com/openai/v1
-AI_CHAT_MODEL=llama-3.3-70b-versatile
-# Optional embeddings API fallback credentials (Ollama is primary).
-AI_EMBEDDING_MODEL=text-embedding-3-small
-AI_EMBEDDINGS_BASE_URL=
-AI_EMBEDDINGS_API_KEY=
-SERVER_URL=http://localhost:8000
-# Maximum time to wait for document ingestion to finish (seconds).
-INGEST_TIMEOUT_SECONDS=600
-# Time before a slow/unresponsive Ollama call falls back (seconds).
-OLLAMA_REQUEST_TIMEOUT_SECONDS=45
-```
-
-> ⚠️ Do **NOT** commit `.env` to version control.
->
-> Ollama is tried first for both chat and embeddings. Chat falls back to the
-> configured chat API; embeddings fall back to their separately configured API
-> and then the optional local embedding model. For local Ollama, pull
-> `llama3.1` and `nomic-embed-text`. When running inside Docker, set
-> `OLLAMA_BASE_URL=http://host.docker.internal:11434`; `localhost` inside the
-> container refers to the container itself.
-
----
-
-## 🛠 Installation
+## 🛠 Run Locally
 
 ```bash
-python -m venv venv
-source venv/bin/activate        # macOS/Linux
-venv\Scripts\activate           # Windows
+python -m venv .venv
+.venv\Scripts\activate        # Windows
+source .venv/bin/activate     # macOS/Linux
 
 pip install -r requirements.txt
-```
-
----
-
-## ▶️ Running the Application
-
-You need two terminals.
-
-**Terminal 1 — Start Backend**
-```bash
 python server.py
 ```
 
-Backend runs on: `http://localhost:8000`
+Open http://localhost:8000. A second terminal is not needed. `python client_ui.py` is only for running a separate UI on port 7860 while the server is running.
 
-You can also inspect:
-- Swagger Docs → `http://localhost:8000/docs`
-- LangServe Playground → `http://localhost:8000/chain/playground`
+To use an already downloaded embedding model offline (PowerShell):
 
-**Terminal 2 — Start Frontend**
-```bash
-python client_ui.py
-```
-
-UI runs on: `http://localhost:7860`
-
----
-
-## 🧠 How It Works (Architecture Overview)
-
-```
-User → Gradio UI (7860)
-        │
-        ├── POST /ingest → FastAPI (8000)
-        │       ├─ Load document (PDF/DOCX)
-        │       ├─ Chunk text
-        │       ├─ Embed chunks
-        │       ├─ Store in FAISS
-        │       └─ Return session_id
-        │
-        ├── POST /ask
-        │       ├─ Retrieve top-k chunks
-        │       ├─ Format context with citations
-        │       ├─ Apply grounded RAG prompt
-        │       └─ Return answer
-        │
-        └── POST /summarize
-                └─ Generate structured contract analysis
+```powershell
+$env:SENTENCE_TRANSFORMERS_HOME="D:\hf_cache\sentence_transformers"
+$env:HF_HUB_OFFLINE="1"
+$env:TRANSFORMERS_OFFLINE="1"
+python server.py
 ```
 
 ---
 
-## 💬 Example Questions
+## 🔧 Environment Variables
 
-- What is the termination clause?
-- What are the payment terms?
-- Who are the parties involved?
-- What risks does this contract contain?
-- Summarize the financial obligations.
+| Variable | Default | Purpose |
+|---|---|---|
+| `AI_API_KEY` | empty | Enables the chat API fallback |
+| `AI_BASE_URL` | `https://api.openai.com/v1` | Chat API endpoint (`.env.example` uses Groq) |
+| `AI_CHAT_MODEL` | `openai/gpt-oss-120b` | Fallback chat model (`.env.example` uses `llama-3.3-70b-versatile`) |
+| `AI_EMBEDDINGS_BASE_URL` | empty | Embeddings API endpoint |
+| `AI_EMBEDDINGS_API_KEY` | empty | Embeddings API key |
+| `AI_EMBEDDING_MODEL` | `text-embedding-3-small` | Embeddings API model |
+| `OLLAMA_BASE_URL` | `http://localhost:11434` | Ollama address (Compose uses `host.docker.internal`) |
+
+Groq does not provide embeddings, so the embeddings fallback is configured separately.
+
+**Local runs only** (not passed to the container by the current Compose file):
+
+| Variable | Default |
+|---|---|
+| `OLLAMA_LLM_MODEL` | `llama3.1:latest` |
+| `OLLAMA_EMBED_MODEL` | `nomic-embed-text` |
+| `OLLAMA_NUM_CTX` | `8192` |
+| `OLLAMA_LLM_TIMEOUT_SECONDS` | `120` |
+| `OLLAMA_EMBED_TIMEOUT_SECONDS` | `15` |
+| `LOCAL_EMBEDDING_MODEL` | `sentence-transformers/all-MiniLM-L6-v2` |
+| `AI_EMBEDDINGS_BATCH_SIZE` | `64` |
+| `SERVER_URL` | `http://localhost:8000` |
+| `INGEST_TIMEOUT_SECONDS` | `600` |
 
 ---
 
-## 📜 Structured Summary Output
+## 🧠 Architecture
 
-The `/summarize` endpoint produces:
-
-- Executive Summary
-- Key Clauses
-- Potential Risks
-- Important Dates / Financial Terms
-
----
+```
+Browser ──► :8000  FastAPI
+                    ├── /            Gradio UI
+                    ├── /ingest      load → chunk (1000/200) → embed → FAISS
+                    ├── /ask         retrieve top 4 → grounded prompt → answer
+                    ├── /summarize   structured analysis
+                    └── /chain       LangServe demo
+                          │
+                          ├──► Ollama (primary)
+                          └──► API / local model (fallbacks)
+```
 
 ## 🔎 API Endpoints
 
 | Endpoint | Method | Description |
 |---|---|---|
-| `/ingest` | POST | Upload document and create session |
-| `/ask` | POST | Ask question (requires `session_id`) |
-| `/summarize` | POST | Generate structured contract summary |
-| `/chain/playground` | GET | LangServe interactive testing |
-| `/docs` | GET | Swagger API documentation |
-| `/health` | GET | Check active backend |
+| `/ingest` | POST | Upload a document and get a `session_id` |
+| `/ask` | POST | Ask a question (`session_id`, `question`, optional `chat_history`) |
+| `/summarize` | POST | Summarize the document (`session_id`) |
+| `/health` | GET | Show the configured backends (not a live connectivity check) |
+| `/chain/playground` | GET | Test a simple chain without document retrieval |
+| `/docs` | GET | Swagger documentation |
 
 ---
 
-## 🧪 Evaluation Considerations
+## ✅ Continuous Integration
 
-| Metric | Implementation |
+GitHub Actions runs on pushes and pull requests to `main`:
+
+- Fails if `.env` is tracked by Git
+- Syntax-checks `server.py` and `client_ui.py`
+- Runs Ruff for critical errors (`E9,F63,F7,F82`)
+- Validates `docker-compose.yml`
+
+---
+
+## 🩺 Troubleshooting
+
+| Problem | Fix |
 |---|---|
-| Faithfulness | System prompt restricts answers to provided context only |
-| Citations | Each chunk labeled with filename + page |
-| Retrieval | Top-4 similarity search via FAISS |
-| Memory | Session-based retriever mapping |
-| Modularity | Strict separation between UI and backend |
-| Deployment Flexibility | Ollama-first with optional OpenAI-compatible API fallbacks |
+| `[Errno 101] Network is unreachable` in Docker | Make sure Ollama is running and reachable from the container |
+| `PermissionError: '/nonexistent'` | Recreate the container: `docker compose up --build --force-recreate` |
+| A file is missing from the upload dialog | Change the dialog's file type filter |
+| "No extractable text found" | The PDF is likely scanned; run OCR first |
 
 ---
 
-## ⚠️ Notes
+## 📊 Evaluation
 
-- Large contracts may take 10–30 seconds to embed.
-- Ollama primary backend requires:
+Informal test on a sample legal contract (10–20 pages) with three questions: termination clause, payment terms, and governing law.
 
-```bash
-ollama serve
-ollama pull llama3.1
-ollama pull nomic-embed-text
-```
-
----
-
-## 📊 Evaluation Report
-
-### Evaluation Setup
-
-The system was evaluated using a sample legal contract (10–20 pages). Three representative contract-related queries were tested:
-
-1. What is the termination clause?
-2. What are the payment terms?
-3. What is the governing law?
-
-Each query was tested for retrieval relevance, faithfulness to context, citation accuracy, and response latency.
-
-### Metrics
-
-| Metric | Description | Observation |
-|---|---|---|
-| Retrieval Quality | Top-4 semantic similarity via FAISS | Relevant clauses retrieved in most cases |
-| Faithfulness | Answers restricted to retrieved context | No hallucinated external facts observed |
-| Citation Accuracy | Each chunk includes filename + page | Correct page references returned |
-| Latency | End-to-end response time | ~2–5 seconds (configured AI API backend) |
-| Summarization Quality | Structured output format | Clear clause extraction and risk identification |
-
-### Limitations
-
-- Large contracts (>100 pages) may increase embedding time.
-- Retrieval depends on chunk size and embedding quality.
-- Similarity threshold is not dynamically optimized.
-- Legal reasoning is extractive, not interpretive.
-- Not a substitute for professional legal advice.
+| Metric | Observation |
+|---|---|
+| Retrieval quality | Relevant clauses retrieved in most cases |
+| Faithfulness | No invented external facts observed |
+| Citation accuracy | Correct page references returned |
+| Latency | About 2–5 seconds with the AI API backend |
+| Summarization | Clear clause extraction and risk identification |
 
 ---
 
-## 📌 Disclaimer
+## ⚠️ Limitations
 
-This tool is for educational purposes only and does not constitute legal advice.
+- Sessions are held in memory and are lost when the server restarts
+- Summaries of long documents use up to 20 chunks sampled across the file, so details can be missed
+- DOCX citations have no page numbers
+- Large documents take longer to embed
+- The Docker image includes CUDA packages from PyTorch although it runs on CPU
+
+## 🗺️ Roadmap
+
+- Switch to CPU-only PyTorch to shrink the image
+- Add Docker build, smoke test and GHCR publishing to CI
