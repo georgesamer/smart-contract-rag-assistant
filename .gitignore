@@ -1,0 +1,144 @@
+# ==========================================
+# Environment variables & secrets
+# ==========================================
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+
+# ==========================================
+# Python & virtual environments
+# ==========================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.venv/
+venv/
+env/
+ENV/
+.conda/
+
+# Packaging & build artifacts
+build/
+dist/
+*.egg-info/
+.eggs/
+pip-wheel-metadata/
+
+# Note: keep uv.lock and requirements.txt tracked for reproducible builds
+
+# ==========================================
+# Temp comparison & scratch files
+# ==========================================
+docker_reqs.txt
+venv_reqs.txt
+*_reqs.txt
+*.bak
+*.tmp
+*.temp
+
+# ==========================================
+# Gradio & runtime output
+# ==========================================
+.gradio/
+gradio_cached_examples/
+flagged/
+
+# ==========================================
+# RAG, Vector DBs & local contract documents
+# ==========================================
+faiss_index/
+vectorstore/
+chroma_db/
+qdrant_storage/
+*.faiss
+*.index
+*.pkl
+*.pickle
+uploads/
+documents/
+contracts/
+data/
+tmp/
+temp/
+# Prevent accidentally pushing private legal contracts
+# (use `git add -f` only if you intentionally add a small public sample)
+*.pdf
+*.docx
+*.doc
+
+# ==========================================
+# Local databases (if persistence is added later)
+# ==========================================
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+*.db-wal
+*.db-shm
+
+# ==========================================
+# ML models, embeddings & caches
+# ==========================================
+.cache/
+hf_cache/
+huggingface/
+sentence_transformers/
+models/
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.onnx
+*.gguf
+*.tar
+*.tar.gz
+*.zip
+
+# ==========================================
+# Docker local overrides
+# ==========================================
+docker-compose.override.yml
+docker-compose.local.yml
+.dockerignore.local
+
+# ==========================================
+# Testing, linting, logs & notebooks
+# ==========================================
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+*.log
+logs/
+.ipynb_checkpoints/
+
+# ==========================================
+# Optional frontend (if added later)
+# ==========================================
+node_modules/
+.next/
+
+# ==========================================
+# IDEs & OS files
+# ==========================================
+.vscode/
+.idea/
+.cursor/
+*.swp
+*.swo
+*~
+Thumbs.db
+Thumbs.db:encryptable
+Desktop.ini
+ehthumbs.db
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes

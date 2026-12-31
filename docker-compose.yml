@@ -1,52 +1,36 @@
-# Comments are provided throughout this file to help you get started.
-# If you need more help, visit the Docker Compose reference guide at
-# https://docs.docker.com/go/compose-spec-reference/
-
-# Here the instructions define your application as a service called "server".
-# This service is built from the Dockerfile in the current directory.
-# You can add other services your application may depend on here, such as a
-# database or a cache. For examples, see the Awesome Compose repository:
-# https://github.com/docker/awesome-compose
+# Smart Contract Assistant — builds and runs the FastAPI + Gradio server
 services:
   server:
     build:
       context: .
+
+    environment:
+      HOME: /tmp
+      XDG_CACHE_HOME: /tmp/.cache
+      HF_HOME: /tmp/.cache/huggingface
+      SENTENCE_TRANSFORMERS_HOME: /tmp/.cache/sentence_transformers
+      TORCH_HOME: /tmp/.cache/torch
+
+      # Optional OpenAI-compatible chat fallback
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_CHAT_MODEL: ${AI_CHAT_MODEL:-}
+
+      # Optional embeddings fallback (prefers Docker-specific URL if set)
+      AI_EMBEDDING_MODEL: ${AI_EMBEDDING_MODEL:-}
+      AI_EMBEDDINGS_BASE_URL: ${AI_EMBEDDINGS_BASE_URL_DOCKER:-${AI_EMBEDDINGS_BASE_URL:-}}
+      AI_EMBEDDINGS_API_KEY: ${AI_EMBEDDINGS_API_KEY:-}
+
+      # Primary Ollama endpoint on the host machine
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+
     ports:
       - 8000:8000
       - 7860:7860
+
+    volumes:
+      - D:/hf_cache/sentence_transformers:/tmp/.cache/sentence_transformers
+
+    # Allows the container to reach host services (e.g., Ollama) on Linux
     extra_hosts:
       - host.docker.internal:host-gateway
-
-# The commented out section below is an example of how to define a PostgreSQL
-# database that your application can use. `depends_on` tells Docker Compose to
-# start the database before your application. The `db-data` volume persists the
-# database data between container restarts. The `db-password` secret is used
-# to set the database password. You must create `db/password.txt` and add
-# a password of your choosing to it before running `docker compose up`.
-#     depends_on:
-#       db:
-#         condition: service_healthy
-#   db:
-#     image: postgres
-#     restart: always
-#     user: postgres
-#     secrets:
-#       - db-password
-#     volumes:
-#       - db-data:/var/lib/postgresql/data
-#     environment:
-#       - POSTGRES_DB=example
-#       - POSTGRES_PASSWORD_FILE=/run/secrets/db-password
-#     expose:
-#       - 5432
-#     healthcheck:
-#       test: [ "CMD", "pg_isready" ]
-#       interval: 10s
-#       timeout: 5s
-#       retries: 5
-# volumes:
-#   db-data:
-# secrets:
-#   db-password:
-#     file: db/password.txt
-

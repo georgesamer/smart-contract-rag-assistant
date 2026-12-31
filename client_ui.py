@@ -21,6 +21,24 @@ load_dotenv()  # Load SERVER_URL from .env if overridden there
 # Configuration — change SERVER_URL if running the server on a different host
 # ─────────────────────────────────────────────────────────────────────────────
 SERVER_URL = os.getenv("SERVER_URL", "http://localhost:8000")
+INGEST_TIMEOUT_SECONDS = int(os.getenv("INGEST_TIMEOUT_SECONDS", "600"))
+
+
+def raise_for_api_error(response):
+    """Raise an HTTP error using the API's JSON detail when available."""
+    if response.ok:
+        return
+
+    try:
+        payload = response.json()
+    except ValueError:
+        payload = None
+
+    detail = payload.get("detail") if isinstance(payload, dict) else None
+    if detail is not None:
+        raise requests.HTTPError(str(detail), response=response)
+
+    response.raise_for_status()
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -59,13 +77,17 @@ def upload_document(file_obj, session_id, chat_history):
             response = requests.post(
                 f"{SERVER_URL}/ingest",
                 files={"file": (filename, f)},
-                timeout=120,  # Large docs may take a while to embed
+                timeout=(10, INGEST_TIMEOUT_SECONDS),
             )
-        response.raise_for_status()
+        raise_for_api_error(response)
         data       = response.json()
         session_id = data["session_id"]
         chunks     = data["chunks_indexed"]
-        status     = f"✅ '{filename}' ingested successfully — {chunks} chunks indexed.\nReady to chat!"
+        message    = data.get("message", "Document ingested successfully.")
+        status     = (
+            f"✅ '{filename}' — {chunks} chunks indexed.\n"
+            f"{message}\nReady to chat!"
+        )
         # Reset chat history when a new document is loaded
         chat_history = []
     except requests.exceptions.ConnectionError:
@@ -113,9 +135,9 @@ def ask_question(user_message, chat_history, session_id):
                 "question":     user_message,
                 "chat_history": chat_history[:-1],  # Exclude the just-added user turn (server re-adds it)
             },
-            timeout=60,
+            timeout=(10, 300),
         )
-        response.raise_for_status()
+        raise_for_api_error(response)
         answer = response.json().get("answer", "No answer returned.")
     except requests.exceptions.ConnectionError:
         answer = "❌ Cannot connect to server. Make sure server.py is running."
@@ -132,10 +154,15 @@ def get_summary(session_id):
         return "⚠️ Please upload a document first!"
     try:
         # إرسال طلب للـ endpoint الجديد اللي في server.py
-        resp = requests.post(f"{SERVER_URL}/summarize", json={"session_id": session_id})
-        if resp.status_code == 200:
-            return resp.json().get("summary")
-        return f"❌ Error: {resp.text}"
+        resp = requests.post(
+            f"{SERVER_URL}/summarize",
+            json={"session_id": session_id},
+            timeout=(10, 300),
+        )
+        raise_for_api_error(resp)
+        return resp.json().get("summary")
+    except requests.exceptions.HTTPError as e:
+        return f"❌ Error: {str(e)}"
     except Exception as e:
         return f"🔌 Connection Error: {str(e)}"
 

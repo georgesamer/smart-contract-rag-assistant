@@ -2,7 +2,7 @@
 
 A session-aware RAG (Retrieval Augmented Generation) application for uploading PDF/DOCX contracts, generating structured summaries, and chatting with them using a grounded conversational interface. Now featuring a Unified Backend/Frontend architecture and Docker support.
 
-**Tech Stack:** LangChain · FastAPI · LangServe · FAISS · Gradio · OpenAI / Ollama
+**Tech Stack:** LangChain · FastAPI · LangServe · FAISS · Gradio · OpenAI-compatible APIs / Ollama
 
 ---
 
@@ -13,9 +13,10 @@ A session-aware RAG (Retrieval Augmented Generation) application for uploading P
 - 💬 Conversational Q&A with memory (session-based)
 - 📜 Structured contract summarization
 - 📚 Source citation (page + chunk references)
-- 🔌 Dual backend support:
-  - OpenAI (if API key provided)
-  - Ollama local fallback (no API key required)
+- 🔌 Backend support:
+  - Ollama first for chat and embeddings
+  - Optional OpenAI-compatible chat/embeddings fallbacks
+  - Optional local embeddings if both embedding services are unavailable
 - 🧪 LangServe playground for chain inspection
 
 ---
@@ -59,7 +60,8 @@ docker compose up --build
 
 ## ⚙️ Ollama Setup (Local LLM)
 
-To use the local fallback, ensure Ollama is running on your host machine:
+Ollama is the primary chat and embeddings backend. Ensure it is running on
+your host machine:
 
 1. Install Ollama and pull the models:
 ```bash
@@ -99,7 +101,7 @@ User (Browser) → Port 8000 (FastAPI)
 ## 🧰 Prerequisites
 
 - Python 3.10+
-- (Optional) OpenAI API key
+- (Optional) API key for an OpenAI-compatible provider
 - (Optional) Ollama installed locally (`ollama serve`)
 
 ---
@@ -109,15 +111,30 @@ User (Browser) → Port 8000 (FastAPI)
 Create a `.env` file in the root directory:
 
 ```env
-# If you are the evaluator:
-# Paste your OpenAI API key below.
-# If left empty, the system will automatically fallback to Ollama (local model).
-
-OPENAI_API_KEY=
+# Optional chat API fallback credentials (Ollama is primary).
+AI_API_KEY=
+# Chat API endpoint/model (example: Groq).
+AI_BASE_URL=https://api.groq.com/openai/v1
+AI_CHAT_MODEL=llama-3.3-70b-versatile
+# Optional embeddings API fallback credentials (Ollama is primary).
+AI_EMBEDDING_MODEL=text-embedding-3-small
+AI_EMBEDDINGS_BASE_URL=
+AI_EMBEDDINGS_API_KEY=
 SERVER_URL=http://localhost:8000
+# Maximum time to wait for document ingestion to finish (seconds).
+INGEST_TIMEOUT_SECONDS=600
+# Time before a slow/unresponsive Ollama call falls back (seconds).
+OLLAMA_REQUEST_TIMEOUT_SECONDS=45
 ```
 
 > ⚠️ Do **NOT** commit `.env` to version control.
+>
+> Ollama is tried first for both chat and embeddings. Chat falls back to the
+> configured chat API; embeddings fall back to their separately configured API
+> and then the optional local embedding model. For local Ollama, pull
+> `llama3.1` and `nomic-embed-text`. When running inside Docker, set
+> `OLLAMA_BASE_URL=http://host.docker.internal:11434`; `localhost` inside the
+> container refers to the container itself.
 
 ---
 
@@ -224,14 +241,14 @@ The `/summarize` endpoint produces:
 | Retrieval | Top-4 similarity search via FAISS |
 | Memory | Session-based retriever mapping |
 | Modularity | Strict separation between UI and backend |
-| Deployment Flexibility | OpenAI or Ollama backend |
+| Deployment Flexibility | Ollama-first with optional OpenAI-compatible API fallbacks |
 
 ---
 
 ## ⚠️ Notes
 
 - Large contracts may take 10–30 seconds to embed.
-- Ollama backend requires:
+- Ollama primary backend requires:
 
 ```bash
 ollama serve
@@ -260,7 +277,7 @@ Each query was tested for retrieval relevance, faithfulness to context, citation
 | Retrieval Quality | Top-4 semantic similarity via FAISS | Relevant clauses retrieved in most cases |
 | Faithfulness | Answers restricted to retrieved context | No hallucinated external facts observed |
 | Citation Accuracy | Each chunk includes filename + page | Correct page references returned |
-| Latency | End-to-end response time | ~2–5 seconds (OpenAI backend) |
+| Latency | End-to-end response time | ~2–5 seconds (configured AI API backend) |
 | Summarization Quality | Structured output format | Clear clause extraction and risk identification |
 
 ### Limitations

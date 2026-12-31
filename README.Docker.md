@@ -1,5 +1,18 @@
 ### Building and running your application
 
+Create a `.env` file in the project directory and configure chat with
+`AI_API_KEY`, `AI_BASE_URL`, and `AI_CHAT_MODEL`. Configure embeddings
+separately with `AI_EMBEDDINGS_BASE_URL`, `AI_EMBEDDINGS_API_KEY`, and
+`AI_EMBEDDING_MODEL` for an optional embeddings API fallback. Ollama is tried
+first for both chat and embeddings; embeddings then fall back to the configured
+API and finally the optional local model.
+
+Inside Docker, set `OLLAMA_BASE_URL=http://host.docker.internal:11434`;
+`localhost` inside the container points to the container, not the host.
+Configure `AI_EMBEDDINGS_BASE_URL_DOCKER` only if you want a separate
+OpenAI-compatible embeddings API fallback. Leave `AI_API_KEY` empty to disable
+the optional cloud chat fallback.
+
 When you're ready, start your application by running:
 `docker compose up --build`.
 

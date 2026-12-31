@@ -13,3 +13,8 @@ faiss-cpu
 langserve
 sse-starlette
 langchain-ollama
+langchain-huggingface 
+sentence-transformers
+
+# Optional local embeddings fallback (not required for the core install):
+# pip install langchain-huggingface sentence-transformers
